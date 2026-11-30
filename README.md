@@ -13,6 +13,7 @@ The “smart” travel advice uses transparent rules. This project does not use 
 - Saved city shortcuts that stay in this browser for quick access.
 - Explainable travel suggestions based on live conditions.
 - Two-destination comparison and a date planner limited to forecast dates returned by the provider.
+- Destination guides with curated five-star hotel links and local food suggestions for popular cities, plus hotel search for other searched places.
 - Celsius by default, with a Celsius/Fahrenheit switch.
 - Optional, clearly labeled sample data for demonstrations without network access.
 - Responsive layout, loading and error messages, and user-initiated browser location.

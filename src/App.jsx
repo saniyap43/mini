@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowDown, ArrowRight, CalendarDays, Check, ChevronDown, CloudSun, Compass, Droplets, MapPin, Navigation, RefreshCw, Search, ShieldCheck, Star, Sun, Wind, X } from 'lucide-react'
+import { ArrowDown, ArrowRight, BedDouble, CalendarDays, Check, ChevronDown, CloudSun, Compass, Droplets, ExternalLink, MapPin, Navigation, RefreshCw, Search, ShieldCheck, Star, Sun, Utensils, Wind, X } from 'lucide-react'
 import { buildDemoWeather, findOutdoorWindow, getWeather, popularPlaces, recommendations, searchPlaces, weatherEmoji, weatherLabel } from './weather.js'
+import { getDestinationGuide, hotelSearchUrl } from './destinationGuide.js'
 
 const dayName = (date, options = { weekday: 'short' }) => new Date(`${date}T12:00:00`).toLocaleDateString('en-IN', options)
 const formatTime = (date) => new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(date)
@@ -109,6 +110,7 @@ function App() {
   const forecastRangeText = weather ? `${dayName(weather.daily.time[0], { day: 'numeric', month: 'short' })} – ${dayName(weather.daily.time.at(-1), { day: 'numeric', month: 'short' })}` : ''
   const forecastCount = Math.min(weather?.daily?.time?.length || 7, 7)
   const todayISO = localDateISO()
+  const destinationGuide = getDestinationGuide(weather?.place || place)
 
   const pickComparison = (index, name) => {
     const found = popularPlaces.find((item) => item.name === name)
@@ -133,7 +135,7 @@ function App() {
   return <div className="app-shell">
     <header className="topbar">
       <a className="brand" href="#top" aria-label="Monsoon home"><span className="brand-mark"><CloudSun size={21} /></span><span>monsoon<span className="brand-dot">.</span></span></a>
-      <nav className="main-nav" aria-label="Main navigation"><a className="active" href="#dashboard">Weather</a><a href="#hourly">Best time</a><a href="#forecast">Forecast</a><a href="#recommendations">Travel guide</a><a href="#compare">Compare</a></nav>
+      <nav className="main-nav" aria-label="Main navigation"><a className="active" href="#dashboard">Weather</a><a href="#hourly">Best time</a><a href="#forecast">Forecast</a><a href="#stays">Stay & eat</a><a href="#compare">Compare</a></nav>
       <div className="top-actions"><button className="unit-switch" onClick={() => setUnit(unit === 'C' ? 'F' : 'C')} aria-label={`Switch to ${unit === 'C' ? 'Fahrenheit' : 'Celsius'}`}>°{unit}<ChevronDown size={14} /></button><div className="avatar">IN</div></div>
     </header>
 
@@ -180,6 +182,21 @@ function App() {
         <div className="section-heading"><div><div className="eyebrow"><span className="eyebrow-line" /> THE DAYS AHEAD</div><h2>A week, at a glance<span>.</span></h2><p>Forecast estimate · {forecastRangeText || 'Next 7 days'} · Daily outlook for {weather?.place.name || place.name}.</p></div><div className="forecast-range"><CalendarDays size={16} /> Up to {forecastCount} days <ArrowDown size={14} /></div></div>
         {weather ? <div className="forecast-strip">{weather.daily.time.slice(0, 7).map((date, index) => <article className={`forecast-day ${index === 0 ? 'today' : ''}`} key={date}><div className="day-label">{index === 0 ? 'TODAY' : dayName(date).toUpperCase()}</div><div className="day-weather">{weatherEmoji(weather.daily.weather_code[index])}</div><div className="day-condition">{conditionLabel(weather.daily, index)}</div><div className="day-temps"><strong>{temperature(weather.daily.temperature_2m_max[index])}°{unit}</strong><span>{temperature(weather.daily.temperature_2m_min[index])}°{unit}</span></div><div className="rain-prob"><Droplets size={13} /> {weather.daily.precipitation_probability_max?.[index] ?? '—'}%</div></article>)}</div> : <div className="forecast-placeholder">{loading ? 'Loading forecast…' : 'Forecast is not available. Try again or open demo mode.'}</div>}
         <div className="source-note">Forecast estimates from {weather?.source || 'Open-Meteo'} · Daily precipitation probability is shown when supplied.</div>
+      </section>
+
+      <section className="content-section destination-guide" id="stays">
+        <div className="section-heading"><div><div className="eyebrow"><span className="eyebrow-line" /> LOCAL STAYS & FLAVOURS</div><h2>Stay and eat in <span>{weather?.place.name || place.name}</span>.</h2><p>Luxury hotel ideas and local dishes to look for on your trip.</p></div><div className="compare-label"><BedDouble size={17} /> DESTINATION GUIDE</div></div>
+        <div className="guide-layout">
+          <section className="guide-panel" aria-labelledby="guide-stays-title">
+            <div className="guide-panel-heading"><span className="guide-icon"><BedDouble size={17} /></span><div><h3 id="guide-stays-title">Five-star stays</h3><p>{destinationGuide.isCurated ? 'Selected hotel websites for this destination.' : 'Find current five-star options near this destination.'}</p></div></div>
+            {destinationGuide.hotels.length ? <div className="hotel-list">{destinationGuide.hotels.map((hotel) => <a className="hotel-link" href={hotel.url} target="_blank" rel="noreferrer" key={hotel.name}><span><strong>{hotel.name}</strong><small>{hotel.area}</small></span><ExternalLink size={15} /></a>)}</div> : <a className="hotel-search-link" href={hotelSearchUrl(weather?.place || place)} target="_blank" rel="noreferrer"><span>Search five-star hotels near {weather?.place.name || place.name}</span><ExternalLink size={15} /></a>}
+          </section>
+          <section className="guide-panel" aria-labelledby="guide-food-title">
+            <div className="guide-panel-heading"><span className="guide-icon food"><Utensils size={17} /></span><div><h3 id="guide-food-title">Local food to try</h3><p>{destinationGuide.foods.length ? `Regional favourites from ${weather?.place.admin1 || place.admin1}.` : 'We are adding food guides for more regions.'}</p></div></div>
+            {destinationGuide.foods.length ? <ul className="food-list">{destinationGuide.foods.map((food) => <li key={food.name}><strong>{food.name}</strong><span>{food.note}</span></li>)}</ul> : <p className="guide-empty">Try a local market or ask your host for a regional speciality.</p>}
+          </section>
+        </div>
+        <p className="guide-note">Hotel links open the property’s official website or a hotel search. Availability and rates can change; check details before booking.</p>
       </section>
 
       <section className="content-section compare-section" id="compare">
