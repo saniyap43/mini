@@ -67,6 +67,15 @@ export async function getWeather(place) {
   }
 }
 
+export async function getNearbyPlaces(place) {
+  return readApi('/api/nearby', new URLSearchParams({
+    lat: place.latitude,
+    lon: place.longitude,
+    name: place.name,
+    admin1: place.admin1 || 'India',
+  }))
+}
+
 export function buildDemoWeather(place) {
   const now = new Date()
   const code = place.name === 'Mumbai' || place.name === 'Kochi' ? 61 : place.name === 'Manali' ? 2 : 1

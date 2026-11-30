@@ -2,6 +2,7 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { extname, resolve, sep } from 'node:path'
 import { ApiError, findIndianPlaces, getLocationWeather } from './openMeteo.js'
+import { findNearbyPlaces } from './openStreetMap.js'
 
 const port = Number(process.env.PORT) || 3001
 const staticRoot = resolve('dist')
@@ -83,6 +84,15 @@ async function handle(request, response) {
         admin1: url.searchParams.get('admin1'),
       })
       sendJson(response, 200, weather)
+      return
+    }
+    if (url.pathname === '/api/nearby') {
+      const latValue = url.searchParams.get('lat')
+      const lonValue = url.searchParams.get('lon')
+      const latitude = latValue?.trim() ? Number(latValue) : Number.NaN
+      const longitude = lonValue?.trim() ? Number(lonValue) : Number.NaN
+      const nearby = await findNearbyPlaces(latitude, longitude, url.searchParams.get('name'), url.searchParams.get('admin1'))
+      sendJson(response, 200, nearby)
       return
     }
     if (url.pathname.startsWith('/api/')) {

@@ -14,6 +14,7 @@ The “smart” travel advice uses transparent rules. This project does not use 
 - Explainable travel suggestions based on live conditions.
 - Two-destination comparison and a date planner limited to forecast dates returned by the provider.
 - Destination guides with curated five-star hotel links and local food suggestions for popular cities, plus hotel search for other searched places.
+- Famous highlights for the featured destinations, plus nearby map-listed attractions and food spots with distances, visitor-review links, map directions, and a customizable one-to-seven-day itinerary.
 - Celsius by default, with a Celsius/Fahrenheit switch.
 - Optional, clearly labeled sample data for demonstrations without network access.
 - Responsive layout, loading and error messages, and user-initiated browser location.
@@ -40,7 +41,7 @@ No separate server package is needed: the backend uses Node’s built-in HTTP se
    npm run dev
    ```
 
-   This starts both the backend API at `http://localhost:3001` and the frontend. Open the Vite URL printed in the terminal, usually `http://localhost:5173`.
+   This starts both the backend API and the frontend. The launcher selects a free API port and configures Vite to proxy to it, so an older process on port `3001` cannot intercept nearby-place requests. Open the Vite URL printed in the terminal, usually `http://localhost:5173`; if that port is occupied, Vite prints the next available port.
 
 To run only the backend API separately, use `npm run server`.
 
@@ -68,6 +69,7 @@ All routes return JSON. The frontend uses same-origin `/api` paths through the V
 | `GET /api/health` | Returns server status, provider name, and `apiKeyRequired: false`. |
 | `GET /api/places?q=Jaipur` | Searches for up to seven Indian locations. |
 | `GET /api/weather?lat=26.9124&lon=75.7873&name=Jaipur&admin1=Rajasthan` | Returns current weather and forecast for those coordinates. |
+| `GET /api/nearby?lat=26.9124&lon=75.7873&name=Jaipur&admin1=Rajasthan` | Returns nearby OpenStreetMap sights and food spots plus curated famous highlights (for supported destinations), with distances and map links. |
 
 Example requests:
 

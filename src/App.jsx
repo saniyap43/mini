@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowDown, ArrowRight, BedDouble, CalendarDays, Check, ChevronDown, CloudSun, Compass, Droplets, ExternalLink, MapPin, Navigation, RefreshCw, Search, ShieldCheck, Star, Sun, Utensils, Wind, X } from 'lucide-react'
-import { buildDemoWeather, findOutdoorWindow, getWeather, popularPlaces, recommendations, searchPlaces, weatherEmoji, weatherLabel } from './weather.js'
+import { buildDemoWeather, findOutdoorWindow, getNearbyPlaces, getWeather, popularPlaces, recommendations, searchPlaces, weatherEmoji, weatherLabel } from './weather.js'
 import { getDestinationGuide, hotelSearchUrl } from './destinationGuide.js'
 
 const dayName = (date, options = { weekday: 'short' }) => new Date(`${date}T12:00:00`).toLocaleDateString('en-IN', options)
@@ -19,6 +19,15 @@ const localDateISO = (date = new Date()) => {
   const day = String(date.getDate()).padStart(2, '0')
   return `${year}-${month}-${day}`
 }
+const itinerarySlots = [
+  { start: '09:00 AM', end: '11:00 AM', title: 'Breakfast & start', type: 'food' },
+  { start: '11:00 AM', end: '01:00 PM', title: 'Morning outing', type: 'attraction' },
+  { start: '01:00 PM', end: '03:00 PM', title: 'Lunch break', type: 'food' },
+  { start: '03:00 PM', end: '05:00 PM', title: 'Afternoon outing', type: 'attraction' },
+  { start: '05:00 PM', end: '07:00 PM', title: 'Tea & downtime', type: 'break' },
+  { start: '07:00 PM', end: '09:00 PM', title: 'Evening outing', type: 'attraction' },
+  { start: '09:00 PM', end: '10:00 PM', title: 'Dinner & return', type: 'food' },
+]
 
 function App() {
   const [place, setPlace] = useState(popularPlaces[0])
@@ -34,6 +43,12 @@ function App() {
   const [comparison, setComparison] = useState([popularPlaces[1], popularPlaces[4]])
   const [compareData, setCompareData] = useState([])
   const [compareLoading, setCompareLoading] = useState(false)
+  const [nearby, setNearby] = useState(null)
+  const [nearbyLoading, setNearbyLoading] = useState(true)
+  const [nearbyError, setNearbyError] = useState('')
+  const [nearbyRetry, setNearbyRetry] = useState(0)
+  const [itineraryDays, setItineraryDays] = useState(1)
+  const [itinerarySelections, setItinerarySelections] = useState({})
   const [planDate, setPlanDate] = useState(() => localDateISO())
   const [notice, setNotice] = useState('')
   const [favorites, setFavorites] = useState(() => {
@@ -85,8 +100,21 @@ function App() {
     return () => { active = false }
   }, [comparison, demo])
 
+  useEffect(() => {
+    let active = true
+    setNearby(null)
+    setNearbyError('')
+    setNearbyLoading(true)
+    getNearbyPlaces(place)
+      .then((data) => { if (active) setNearby(data) })
+      .catch((err) => { if (active) setNearbyError(err.message || 'Nearby places could not be loaded.') })
+      .finally(() => { if (active) setNearbyLoading(false) })
+    return () => { active = false }
+  }, [place, nearbyRetry])
+
   const showPlace = (selected) => {
     setQuery(''); setSuggestions([]); setNotice('')
+    setItinerarySelections({})
     loadWeather(selected)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -97,6 +125,7 @@ function App() {
     navigator.geolocation.getCurrentPosition(({ coords }) => {
       const selected = { name: 'Your location', admin1: 'India', latitude: coords.latitude, longitude: coords.longitude }
       setNotice('Using your location for this session only.')
+      setItinerarySelections({})
       loadWeather(selected)
     }, (err) => setNotice(err.code === 1 ? 'Location permission was declined. Search for a destination instead.' : 'Could not get your location. Please search for a destination.'), { enableHighAccuracy: false, timeout: 10000 })
   }
@@ -111,6 +140,25 @@ function App() {
   const forecastCount = Math.min(weather?.daily?.time?.length || 7, 7)
   const todayISO = localDateISO()
   const destinationGuide = getDestinationGuide(weather?.place || place)
+  const nearbyAttractions = nearby?.attractions || []
+  const nearbyFoodSpots = nearby?.foodSpots || []
+  const localFoodChoices = [
+    ...nearbyFoodSpots.map((spot) => ({ id: `spot:${spot.id}`, name: spot.name, note: spot.cuisine || spot.category, reviewsUrl: spot.reviewsUrl })),
+    ...destinationGuide.foods.map((food) => ({ id: `dish:${food.name}`, ...food, reviewsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${food.name} ${weather?.place.name || place.name}`)}` })),
+  ]
+  const getSlotChoices = (slot) => {
+    if (slot.type === 'attraction') {
+      return nearbyAttractions.length ? nearbyAttractions.map((item) => ({ id: item.id, name: item.name, note: `${item.distanceKm} km away · ${item.category}`, directions: item.directions })) : [{ id: 'neighborhood-walk', name: 'Explore the local neighbourhood', note: 'Choose a nearby walk or landmark when you arrive.' }]
+    }
+    if (slot.type === 'food') {
+      return localFoodChoices.length ? localFoodChoices : [{ id: 'regional-food', name: 'Try a regional speciality', note: 'Ask your host or a local guide for a nearby option.' }]
+    }
+    return [
+      { id: 'hotel-rest', name: 'Rest at your stay', note: 'Leave time to recharge.' },
+      { id: 'nearby-cafe', name: 'Visit a nearby café', note: 'Use the food list above to pick a café.' },
+      { id: 'free-time', name: 'Free time in the neighbourhood', note: 'Keep this block flexible.' },
+    ]
+  }
 
   const pickComparison = (index, name) => {
     const found = popularPlaces.find((item) => item.name === name)
@@ -135,7 +183,7 @@ function App() {
   return <div className="app-shell">
     <header className="topbar">
       <a className="brand" href="#top" aria-label="Monsoon home"><span className="brand-mark"><CloudSun size={21} /></span><span>monsoon<span className="brand-dot">.</span></span></a>
-      <nav className="main-nav" aria-label="Main navigation"><a className="active" href="#dashboard">Weather</a><a href="#hourly">Best time</a><a href="#forecast">Forecast</a><a href="#stays">Stay & eat</a><a href="#compare">Compare</a></nav>
+      <nav className="main-nav" aria-label="Main navigation"><a className="active" href="#dashboard">Weather</a><a href="#hourly">Best time</a><a href="#forecast">Forecast</a><a href="#stays">Stay & eat</a><a href="#explore">Explore & plan</a></nav>
       <div className="top-actions"><button className="unit-switch" onClick={() => setUnit(unit === 'C' ? 'F' : 'C')} aria-label={`Switch to ${unit === 'C' ? 'Fahrenheit' : 'Celsius'}`}>°{unit}<ChevronDown size={14} /></button><div className="avatar">IN</div></div>
     </header>
 
@@ -197,6 +245,35 @@ function App() {
           </section>
         </div>
         <p className="guide-note">Hotel links open the property’s official website or a hotel search. Availability and rates can change; check details before booking.</p>
+      </section>
+
+      <section className="content-section explore-section" id="explore">
+        <div className="section-heading"><div><div className="eyebrow"><span className="eyebrow-line" /> MAKE THE MOST OF YOUR VISIT</div><h2>Explore <span>{weather?.place.name || place.name}</span>.</h2><p>Nearby sights, food spots, real visitor feedback links, and route options.</p></div><div className="compare-label"><MapPin size={16} /> NEARBY GUIDE</div></div>
+        {nearbyLoading ? <div className="explore-state">Finding places around {place.name}…</div> : nearbyError ? <div className="explore-state"><span>{nearbyError}</span><button className="button-light" onClick={() => setNearbyRetry((attempt) => attempt + 1)}>Try nearby search again</button></div> : <>
+          <div className="explore-grid">
+            <section className="explore-panel" aria-labelledby="nearby-attractions-title">
+              <div className="explore-panel-heading"><span className="guide-icon"><Compass size={17} /></span><div><h3 id="nearby-attractions-title">Popular nearby places</h3><p>Famous destination highlights and map-listed sights, sorted by straight-line distance from {weather?.place.name || place.name}.</p></div></div>
+              {nearbyAttractions.length ? <div className="nearby-list">{nearbyAttractions.map((spot) => <article className="nearby-card" key={spot.id}><div className="nearby-card-main"><a href={spot.mapUrl} target="_blank" rel="noreferrer"><strong>{spot.name}</strong><ExternalLink size={13} /></a><small>{spot.category} · {spot.distanceKm} km away{spot.featured ? ' · Featured' : ''}</small></div><div className="route-links"><a href={spot.directions.transit} target="_blank" rel="noreferrer">Bus/train/metro</a><a href={spot.directions.driving} target="_blank" rel="noreferrer">Cab/auto</a><a href={spot.directions.walking} target="_blank" rel="noreferrer">Walk</a></div></article>)}</div> : <p className="explore-empty">No mapped sights were found nearby. Try searching the area on <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`attractions near ${weather?.place.name || place.name}`)}`} target="_blank" rel="noreferrer">Google Maps</a>.</p>}
+            </section>
+            <section className="explore-panel" aria-labelledby="nearby-food-title">
+              <div className="explore-panel-heading"><span className="guide-icon food"><Utensils size={17} /></span><div><h3 id="nearby-food-title">Local food & visitor feedback</h3><p>Nearby food places plus regional dishes to look for.</p></div></div>
+              {nearbyFoodSpots.length ? <div className="nearby-list">{nearbyFoodSpots.slice(0, 7).map((spot) => <article className="nearby-card" key={spot.id}><div className="nearby-card-main"><a href={spot.mapUrl} target="_blank" rel="noreferrer"><strong>{spot.name}</strong><ExternalLink size={13} /></a><small>{spot.cuisine || spot.category} · {spot.distanceKm} km away</small></div><a className="review-link" href={spot.reviewsUrl} target="_blank" rel="noreferrer">Reviews & photos</a></article>)}</div> : <p className="explore-empty">No mapped food spots found nearby. Browse <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`restaurants near ${weather?.place.name || place.name}`)}`} target="_blank" rel="noreferrer">restaurants on Google Maps</a>.</p>}
+              {destinationGuide.foods.length > 0 && <div className="local-specialties"><strong>Local specialities</strong><div>{destinationGuide.foods.map((food) => <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${food.name} ${weather?.place.name || place.name}`)}`} target="_blank" rel="noreferrer" key={food.name}>{food.name}<ExternalLink size={12} /></a>)}</div></div>}
+            </section>
+          </div>
+          <p className="map-attribution">{nearby.notice && <>{nearby.notice} </>}Nearby place data: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a> plus curated destination highlights. Google Maps links open current visitor feedback and route options; reviews are not reproduced in this app.</p>
+        </>}
+      </section>
+
+      <section className="content-section itinerary-section" id="itinerary">
+        <div className="section-heading"><div><div className="eyebrow"><span className="eyebrow-line" /> YOUR DAYS, YOUR PACE</div><h2>Plan a week in <span>{weather?.place.name || place.name}</span>.</h2><p>Choose 1–7 days, then customize each stop. Each day runs from 9:00 AM to 10:00 PM.</p></div><label className="itinerary-days"><span>Trip length</span><select aria-label="Number of itinerary days" value={itineraryDays} onChange={(event) => setItineraryDays(Number(event.target.value))}>{Array.from({ length: 7 }, (_, index) => <option value={index + 1} key={index + 1}>{index + 1} {index === 0 ? 'day' : 'days'}</option>)}</select><ChevronDown size={14} /></label></div>
+        <div className="itinerary-days-grid">{Array.from({ length: itineraryDays }, (_, dayIndex) => <article className="itinerary-day" key={dayIndex}><div className="itinerary-day-heading"><strong>Day {dayIndex + 1}</strong><span>9:00 AM – 10:00 PM</span></div><div className="schedule-grid">{itinerarySlots.map((slot, slotIndex) => {
+          const choices = getSlotChoices(slot)
+          const selectionKey = `${place.latitude},${place.longitude}:${dayIndex}:${slotIndex}`
+          const chosen = choices.find((choice) => choice.id === itinerarySelections[selectionKey]) || choices[(dayIndex + slotIndex) % choices.length]
+          return <div className="schedule-slot" key={selectionKey}><label className="schedule-time" htmlFor={`plan-${dayIndex}-${slotIndex}`}>{slot.start} – {slot.end}<small>{slot.title}</small></label><select id={`plan-${dayIndex}-${slotIndex}`} value={chosen.id} onChange={(event) => setItinerarySelections((old) => ({ ...old, [selectionKey]: event.target.value }))}>{choices.map((choice) => <option key={choice.id} value={choice.id}>{choice.name}</option>)}</select><p>{chosen.note}</p>{chosen.directions && <div className="route-links"><a href={chosen.directions.transit} target="_blank" rel="noreferrer">Transit</a><a href={chosen.directions.driving} target="_blank" rel="noreferrer">Cab/auto</a><a href={chosen.directions.walking} target="_blank" rel="noreferrer">Walk</a></div>}{chosen.reviewsUrl && <a className="review-link" href={chosen.reviewsUrl} target="_blank" rel="noreferrer">Visitor reviews</a>}</div>
+        })}</div></article>)}</div>
+        <p className="itinerary-note">This is a flexible planning template, not a booked tour. Check opening times, local travel schedules, weather and guardian-approved travel plans before heading out.</p>
       </section>
 
       <section className="content-section compare-section" id="compare">
