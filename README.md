@@ -43,6 +43,17 @@ No separate server package is needed: the backend uses Node’s built-in HTTP se
 
 To run only the backend API separately, use `npm run server`.
 
+## Deploy with Docker
+
+The Docker image builds the frontend and runs it with the API from one server. Build and start it with:
+
+```bash
+docker build -t monsoon-weather .
+docker run --rm -p 3000:3000 monsoon-weather
+```
+
+Open `http://localhost:3000`. The container also uses the hosting platform's `PORT` environment variable when provided.
+
 Vite proxies `/api` requests to the backend in development and preview. For a production bundle, run `npm run build`; keep the backend running while using `npm run preview`.
 
 The optional `.env.example` documents `VITE_DEMO_MODE`. Copy it to `.env` only if you want to start the frontend in sample mode by setting `VITE_DEMO_MODE=true`, then restart Vite. You can also switch modes using the footer. Demo values are never presented as live data. `.gitignore` excludes `.env`.
